@@ -21,7 +21,7 @@ Python package in `src/ftp_sync/`. Entry point `ftp_sync.main:main` (`start.bat`
 | `running_apps.py` | `running_process_names()` — lowercased exe names from `tasklist /FO CSV /NH`; empty set on failure |
 | `stores/account_store.py` | `AccountStore` + `PasswordChangingStore` Protocols, helpers (`unique_name`, `join_folder`, `parse_port`) |
 | `stores/kas_store.py` | `KasStore` — All-Inkl FTP users via `kas_api.KasClient`; source only |
-| `stores/deploy_tool_store.py` | `DeployToolStore` — FTP logins of one deploy-tool config via its `export_ftp.php`; source only |
+| `stores/deploy_tool_store.py` | `DeployToolStore` — FTP logins of one deploy-tool config via `read_deploy_tool` of `python-ftp-account-readers`; source only |
 | `stores/registry.py` | `build_stores(settings, backup, deploy_config=None)` — the list of all stores |
 | `stores/*_store.py` | One store per app (load + add) |
 | `stores/*_password.py` | Password codecs (WinSCP, NppFTP) |
@@ -119,9 +119,10 @@ while they run. After the source pick, `SyncRunner._ensure_closed` compares each
 
 ### Deploy tool config
 
-- Not parsed here: `DeployToolStore` runs `<deploy_tool_path>\php\php.exe export_ftp.php
-  <config>` (cwd = deploy tool) and parses the last stdout line as a JSON list.
-- Each entry → `FtpAccount(name, host=server, user, password, protocol=transferType,
+- Not parsed here: `DeployToolStore` calls `read_deploy_tool` of `python-ftp-account-readers`,
+  which runs `<deploy_tool_path>\php\php.exe export_ftp.php <config>` (cwd = deploy tool, 30 s
+  limit) and parses the last stdout line as a JSON list.
+- The library maps each entry → `FtpAccount(name, host=server, user, password, protocol=transferType,
   port=parse_port(port or default), remote_dir=root without trailing /)`, no folder.
 - No JSON line or non-zero exit → `RuntimeError` with the tool's output.
   Details: [DEPLOY_TOOL_SOURCE.md](DEPLOY_TOOL_SOURCE.md).

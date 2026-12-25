@@ -44,9 +44,7 @@ KAS_ACCOUNTS_KEY = "kas_accounts"
 KAS_ACCOUNT_FIELDS = ("name", "login", "password")
 DEPLOY_TOOL_PATH_KEY = "deploy_tool_path"
 
-# Deploy tool (export_ftp.php prints one JSON list of FTP logins as its last output line)
-DEPLOY_TOOL_PHP = r"php\php.exe"
-DEPLOY_TOOL_EXPORT = "export_ftp.php"
+# Deploy tool
 DEPLOY_CONFIG_PROMPT = "Deploy config file: "
 
 # WinSCP registry values

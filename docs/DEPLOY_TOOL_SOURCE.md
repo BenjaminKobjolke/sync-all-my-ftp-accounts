@@ -9,6 +9,10 @@ The config is not parsed in Python. The deploy tool reads it with its own
 `XDDeploy\Config` classes through `export_ftp.php`, so presets, defaults (`transferType` FTP,
 port 0 = protocol default) and validation are exactly those of a real deploy.
 
+The shared library `python-ftp-account-readers` runs the export script and maps its JSON
+(`read_deploy_tool`, `is_deploy_tool_available`). This repo keeps the path prompt, the
+`--deploy-config` option, the settings key and the source-only store.
+
 ## Setup
 
 1. The deploy tool must contain `export_ftp.php` and its bundled `php\php.exe`.
@@ -54,7 +58,8 @@ A file with two entries (e.g. `/` and `/vendor`) on the same host + user yields 
 the second is reported `found` once the first was created (matching ignores the remote dir).
 
 An invalid config (e.g. an empty `*_example.php`) makes the deploy tool print its validation
-errors without a JSON line; the run stops and shows that output.
+errors without a JSON line; the run stops and shows that output. The run also stops when the
+export takes longer than 30 seconds.
 
 SFTP configs with a `keyFile` and an empty password get the usual password prompt
 (enter existing / leave empty) before creation.
@@ -74,15 +79,23 @@ SFTP configs with a `keyFile` and an empty password get the usual password promp
 |---|---|
 | `src/ftp_sync/config/deploy_tool.py` | `load_deploy_tool_path(path)` |
 | `src/ftp_sync/config/settings.py` | `Settings.deploy_tool_path` |
-| `src/ftp_sync/stores/deploy_tool_store.py` | `DeployToolStore` — prompt, subprocess, JSON → `FtpAccount`; `add` raises |
+| `src/ftp_sync/stores/deploy_tool_store.py` | `DeployToolStore` — path prompt, calls the library reader; `add` raises |
 | `src/ftp_sync/stores/registry.py` | `build_stores(..., deploy_config)` adds the store |
 | `src/ftp_sync/main.py` | `--deploy-config PATH` |
 | `src/ftp_sync/models.py` | `AppKind.DEPLOY_TOOL` (not writable) |
 
+## Implementation (`python-ftp-account-readers`)
+
+| File | Role |
+|---|---|
+| `src/ftp_account_readers/deploy_tool.py` | `is_deploy_tool_available`, `read_deploy_tool` — subprocess, JSON → `FtpAccount` |
+
 ## Tests
 
-- `tests/unit/test_deploy_tool_store.py` — mapping, explicit port, missing JSON / failed exit,
-  unknown `transferType`, path prompt with quotes and retry, availability, source-only contract.
+- `tests/unit/test_deploy_tool_store.py` — call of the library reader, path prompt with quotes
+  and retry, availability, source-only contract.
+- `tests/test_deploy_tool.py` in `python-ftp-account-readers` — mapping, ports, missing JSON /
+  failed exit, unknown `transferType`, availability.
 - `tests/unit/test_deploy_tool_config.py` — `deploy_tool_path` missing / valid / invalid.
 - `tests/integration/test_deploy_tool_export.py` — real deploy tool on a temp config; runs only
   with `FTP_SYNC_TEST_DEPLOY_TOOL` set to the deploy-tool folder.
