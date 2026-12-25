@@ -2,7 +2,7 @@
 <!-- Step file for plan runs, generated from CODING_RULES.md — CODING_RULES.md stays the complete rule set -->
 
 # Version
-15
+19
 
 Increase this version number whenever this rule file changes.
 
@@ -263,6 +263,21 @@ The logger's name is fixed per language so it is the same known type in every pr
 | Unity C#      | `GameLog` (static) | `GameLog.cs`        |
 | Svelte/JS/TS  | `logger` (export)  | `logger.ts`         |
 | Arduino       | `Log`              | `Log.h` / `Log.cpp` |
+| Rust          | `log` / `tracing` facade, `app_logger::init()` | `app_logger.rs` |
+
+---
+
+## App Error Reporting (BINDING)
+
+- **Applies to:** released end-user apps distributed to people other than their developer, including app stores, installers, downloads, and deployed web apps. Libraries, CLI tools, API-only repositories, and personal tools are exempt. Local logging alone does not satisfy this rule.
+- **Capture:** unexpected, actionable failures at framework and process boundaries: unhandled framework or UI errors, uncaught async or platform errors, startup failures, and 5xx responses from the app's own API. Do not report expected failures such as validation errors, offline conditions, cancelled requests, or 4xx responses.
+- **Report contents:** error kind, platform, app version, exception type, message, and stack trace when available. For HTTP failures, include only method, path, and status. Never include credentials, tokens, query strings, headers, request or response bodies, or personal data. Before sending, redact tokens, JWT-shaped strings, emails, and values associated with `password`, `token`, `secret`, or `key`; cap message and stack length.
+- **Delivery:** send to the project's own API. Use a hosted error service only when the user approves it in the project plan. Use a dedicated transport that cannot report its own failures and is excluded from debug network logs. Set a bounded timeout, deduplicate within an app start, and cap reports per start. Document whether offline or failed delivery is dropped or placed in a bounded queue, and log the failure locally. Reporting must not change what the user sees. Debug builds pointed at production must not send reports.
+- **Receiver:** validate input, redact and cap it again, store no IP address, request headers, or request body, rate-limit by client address, and apply a configured retention period. Provide a protected, paged, filterable read route so an authorised person or scheduled check can review reports. Without protected retrieval, the rule is not met.
+- Document captured and excluded data, limits, offline behavior, and how to read reports in `docs/APP_ERROR_REPORTING.md`.
+- Before the first release with reporting and after changing it, use a non-production build to send a synthetic report containing a fake token and email. Read it back through the protected route and confirm both values were redacted.
+- Automatic triage or repair todos based on the read route are optional.
+- Platform how-to: `flutter/APP.md` → "Error Reporting". Server half: `project_type/REST_API.md` → "App Error Report Intake (BINDING)". The GoRabbits app and Turbo Habits API are the reference implementations.
 
 ---
 
@@ -337,6 +352,53 @@ third-party APIs.
 
 ---
 
+## Upstream Forks
+
+In a fork that merges changes from an upstream project, these rules apply to new and changed code
+only. Do not reformat, rename, move, or refactor upstream code that the task does not need. Prefer
+new files for features, and keep project-specific setup in new files plus the `CLAUDE.md` pointer
+so upstream merges stay clean.
+
+---
+
+## Coding-Rules Plugin Updates in Tickets Watcher Runs
+
+A todo may need a rules version that is published in the coding-rules marketplace but not
+installed on this machine yet (for example a new rule file). A Tickets Watcher run — a phase the
+watcher started for a todo, working from `tickets/<id>/` — may install it itself. Any other
+session asks the user to update the plugin instead.
+
+- **Precondition check.** Read `claude plugin list --json` and take the entry
+  `coding-rules@<marketplace>`. The check passes only when its `version` is at least the
+  required version and `<installPath>/rules/<required rule file>` exists. Use `installPath`;
+  never build the cache path by hand.
+- **Bounded update.** Only when the check fails, run exactly these two commands, then check
+  again:
+  1. `claude plugin marketplace update <marketplace>` (the marketplace of the plugin id, today
+     `claude-coding-rules`);
+  2. `claude plugin update coding-rules@<marketplace> --scope user --json`.
+  Nothing else: no `install`, `uninstall`, `enable` or `disable`, no other plugin or
+  marketplace, no `-y` and no `--accept-command`.
+- **Stop when it does not work.** When a command exits non-zero, asks to confirm a command, or
+  the second check still fails, stop with `OUTCOME: blocked` and
+  `BLOCKER: coding-rules <version> with <rule file> is not installed`, quoting the CLI output.
+- **Never edit machine-managed plugin files.** No agent copies files into, or edits anything
+  under, `~/.claude/plugins/` (cache, `installed_plugins.json`, marketplaces) — not in a watcher
+  run either.
+- **Published first.** The update installs only what the marketplace source holds. The rules
+  todo that adds the version must be done (its `plugin.json` version bumped, and pushed when the
+  source is a git remote). When the source lacks the version, the update cannot help: wait for
+  that todo instead.
+- **Next process.** The run that updated keeps the plugin it started with. Read the new rule
+  files from `installPath`, or let the dependent work continue in a later watcher run.
+- **Planning.** A plan run checks the installed version read-only with
+  `claude plugin list --json` and records it in the plan's context. When it is too old, the
+  plan's first ordered step is "check, update if needed, check again" as above, before any work
+  that needs the rules. It is an ordered step the implement run does, not a by-hand step.
+  Dependent work resumes only after that check passes.
+
+---
+
 ## Maximum File Length — 300 Lines
 
 Split files when they exceed 300 lines to keep code navigable during fast iteration.
@@ -398,6 +460,27 @@ ports, base URLs. They differ across machines and environments and make code non
   `*_RULES.md` already mandates), with a committed `.example` template documenting every key.
 - Distinct from the secrets rule above: this is about **portability** (runs anywhere), not
   secrecy. A non-secret hostname still belongs in config, not in code.
+
+---
+
+## Debug Tools Only on Local Machines (BINDING)
+
+Debug switches and debug-only features are on only on a developer machine — never on a
+deployed copy (live site, server, store or installer build).
+
+- **Off by default.** Tracked config, `.example` templates and build defaults ship with debug
+  off (`'debug' => false`, `DEBUG=0`, release build). A missing key reads as off.
+- **On only through a local override** that is gitignored and excluded from deploy
+  (`config/app.local.php`, `.env.local`, a debug build; listed in `.gitignore` and
+  `.deployignore` or the upload filter). Commit a `.example` of the override with debug on
+  and name the copy step in the README setup.
+- **One switch gates everything debug-only:** raw error output and stack traces, preview or
+  sample routes (`?preview=...`), debug toolbars, verbose network logs, seeded test logins.
+  Never gate them on a URL parameter, a hidden route or a hostname check alone.
+- **Deployed errors:** show a short generic message; send the detail to the logger (see
+  "Centralized Logger").
+- Found debug on in a tracked or deployed config? Turn it off there and move the local need
+  into the override — "previews need it" is not a reason to keep it on.
 
 ---
 
@@ -482,7 +565,7 @@ the wrong side of **No God Classes**.
   fields.
 
 # Version
-8
+10
 
 Increase this version number whenever this rule file changes.
 
@@ -494,6 +577,7 @@ See `COMMON_RULES.md` for rules that apply to all languages.
 
 - `python/WEB_TEMPLATES.md` — web templates with Jinja2 or Flask.
 - `python/GUI.md` — PySide6 desktop interface.
+- `python/TKINTER.md` — tkinter desktop interface (small stdlib-only tools).
 - `python/LOCALIZATION.md` — translated content.
 - `python/RELEASE.md` — release tooling.
 - `python/INSTALLER.md` — Windows installer.
@@ -510,149 +594,6 @@ inventing a new approach.
 
 - `python/recipes/SINGLE_INSTANCE.md` — prevent a second instance of the app from starting.
 
-## CLI Menus
-
-For **interactive command-line** applications, never hand-roll a menu out of `input()`
-and printed option lists. Use **`pick`** — an arrow-key menu with a selection
-indicator, scrolling for long lists, and optional multiselect — on its **blessed**
-backend:
-
-```bash
-uv add "pick[blessed]"
-```
-
-**Always pass `backend="blessed"`.** `pick`'s default curses backend breaks on Windows
-the moment the program runs a child that inherits the console — a `git` call, a build
-step, anything streaming its output live. From then on curses stops translating the
-arrow keys for the rest of the process: the keys still arrive, but as raw `ESC [ A`
-sequences that `pick` ignores, so every later menu draws and then accepts nothing. It
-looks like a hang and it is sticky — re-initialising curses does not recover it, and
-neither does restoring the console mode. Only never letting the child touch the console
-(capturing its output, which costs live streaming) or decoding the sequences avoids it.
-blessed decodes them, so subprocesses keep the console and their live output.
-
-### Wrap it — one menu helper per project
-
-Never import `pick` at more than one call site. Wrap it in a single helper class
-(e.g. `menu.py` / `UserChoicesHandler`) so keyboard handling, the indicator style,
-and Ctrl-C behavior are defined once:
-
-```py
-# src/<pkg>/menu.py
-import sys
-from pick import pick
-
-
-def show_menu(
-    options: list[str],
-    title: str,
-    indicator: str = "*",
-    default_index: int = 0,
-) -> int:
-    """Show an arrow-key menu; return the selected index. Ctrl-C exits."""
-    try:
-        _, index = pick(
-            options=options,
-            title=title,
-            indicator=indicator,
-            default_index=default_index,
-            backend="blessed",  # never the curses default: see above
-        )
-        return index
-    except KeyboardInterrupt:
-        sys.exit(1)
-```
-
-### Keep option labels and actions in step
-
-The menu returns an **index**, not a parsed letter. Build the label list and a parallel
-list of typed action values (enum members — see "Prefer Type-Safe Values") in the same
-place, so an option can never be shown without a handler:
-
-```py
-options: list[str] = []
-actions: list[MenuAction] = []
-options.append("Commit"); actions.append(MenuAction.COMMIT)
-if repo.has_untracked:
-    options.append("Add all"); actions.append(MenuAction.ADD_ALL)
-options.append("Cancel"); actions.append(MenuAction.CANCEL)
-
-action = actions[show_menu(options, title)]
-```
-
-### Testing
-
-`pick` needs a real terminal, so tests must not call it. Patch the project's wrapper
-(`show_menu`) — not `pick` itself — and assert on the option labels it was handed:
-
-```py
-monkeypatch.setattr("<pkg>.menu.show_menu", lambda options, title, **kw: 0)
-```
-
-Keep a non-interactive path for every menu (a CLI flag, or auto-select when there is a
-single option) so the program stays scriptable and testable without a TTY. Have the
-wrapper refuse outright when `sys.stdin`/`sys.stdout` is not a TTY: without a console the
-menu blocks on a key that can never arrive, which reads as a freeze rather than an error.
-
-Because the tests patch the wrapper, nothing in the suite ever drives a real menu — so
-also keep a small manual script (`tools/menu_smoke.py` + a `.bat`) that opens a menu, runs
-a subprocess inheriting the console, then opens another menu. That second menu is exactly
-what the curses backend breaks, and only a human at a terminal can see it.
-
----
-
-## Project Setup Scripts
-
-Copy the setup batch files from the `python_setup_files/` folder bundled with the
-coding-rules plugin (next to this rules file).
-
-### install.bat
-
-Initial project setup:
-
-- Checks if `uv` is installed
-- Creates virtual environment via `uv sync --all-extras`
-- Runs tests to verify setup
-
-### update.bat
-
-Update all dependencies:
-
-- Updates lock file with `uv lock --upgrade`
-- Syncs updated dependencies
-- Runs linting checks (`ruff`, `mypy`)
-- Runs tests to verify compatibility
-
-### tools/run_tests.bat
-
-Run the test suite:
-
-- Runs `pytest tests/ -v` with verbose output
-- Shows pass/fail summary
-- Projects that split unit/integration point it at `tests/unit`
-
-### tools/run_integration_tests.bat
-
-Run the integration test suite:
-
-- Runs `pytest tests/integration -v`
-- Same uv check + summary as run_tests.bat
-
-### Usage
-
-```bash
-# First time setup
-install.bat
-
-# Run tests
-tools\run_tests.bat
-
-# Update dependencies
-update.bat
-```
-
----
-
 # Essential Additional Rules (must-have)
 
 ## 1) Use `pyproject.toml` as the single source of truth
@@ -664,22 +605,6 @@ Recommended baseline:
 * Python version pinned (e.g. `>=3.11,<3.13`)
 * Dependencies managed via `uv add ...`
 * Lockfile committed: `uv.lock`
-
----
-
-## 2) Enforce formatting + linting + type checking in CI
-
-Minimum toolchain:
-
-```bash
-uv add --dev ruff mypy
-```
-
-Rules:
-
-* Ruff handles lint + formatting (replace black/isort/flake8).
-* MyPy (or pyright) for typing.
-* CI must run: `ruff check`, `ruff format --check`, `mypy`.
 
 ---
 
@@ -727,81 +652,6 @@ Rules:
 * No network in unit tests.
 * Use tmp dirs / fixtures; no reliance on developer machine state.
 * Run tests in CI on every push.
-
----
-
-## 6) Use `spec=` with MagicMock to catch interface mismatches
-
-`MagicMock` without `spec` accepts **any** attribute, even non-existent ones:
-
-```python
-# BAD - No interface validation
-mock = MagicMock()
-mock.nonexistent_attribute = "test"  # Silently works
-mock.typo_method()                   # Also works - won't catch bugs!
-```
-
-**Always use `spec=ClassName`** to validate against the real interface:
-
-```python
-# GOOD - Validates against real class
-from unittest.mock import MagicMock
-from mylib import EmailMessage
-
-mock = MagicMock(spec=EmailMessage)
-mock.nonexistent = "test"  # AttributeError - catches the bug!
-```
-
-### Common Pitfall: Mocking Methods vs Attributes
-
-If the real class has a **method**, mock it as a method:
-
-```python
-# Real class has: def get_body(self) -> str
-class EmailMessage:
-    def get_body(self) -> str:
-        return "content"
-
-# WRONG - Creates fake attribute that doesn't exist
-mock = MagicMock()
-mock.body = "test"  # EmailMessage has no .body attribute!
-
-# CORRECT - Mock the actual method
-mock = MagicMock(spec=EmailMessage)
-mock.get_body.return_value = "test"
-```
-
-### Quick Reference
-
-```python
-from unittest.mock import MagicMock, patch
-
-# Mock with spec (recommended)
-mock_obj = MagicMock(spec=RealClass)
-
-# Mock method return value
-mock_obj.method_name.return_value = "value"
-
-# Mock method to raise exception
-mock_obj.method_name.side_effect = ValueError("error")
-
-# Mock property (use PropertyMock)
-from unittest.mock import PropertyMock
-type(mock_obj).prop_name = PropertyMock(return_value="value")
-
-# Patch with spec
-with patch("module.ClassName", spec=RealClass) as mock_cls:
-    mock_cls.return_value.method.return_value = "value"
-```
-
----
-
-## 7) Required Batch Files
-
-Every project must include these batch files:
-
-* `start.bat` - In the root directory, starts the application
-* `tools/run_tests.bat` - Runs the test suite
 
 ---
 
