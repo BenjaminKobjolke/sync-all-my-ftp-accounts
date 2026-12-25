@@ -38,6 +38,20 @@ def test_load_returns_the_accounts_of_the_library_reader(
     reader.assert_called_once_with(tool, config)
 
 
+@pytest.mark.parametrize(
+    "relative", ["config_animate-web.php", "my configs/../config_animate-web.php"]
+)
+def test_load_resolves_a_relative_config_against_the_current_folder(
+    monkeypatch: pytest.MonkeyPatch, reader: MagicMock, tool: Path, config: Path, relative: str
+) -> None:
+    (config.parent / "my configs").mkdir()
+    monkeypatch.chdir(config.parent)
+
+    assert DeployToolStore(tool, Path(relative)).load() == [make_account(name="Web")]
+
+    reader.assert_called_once_with(tool, config.resolve())
+
+
 def test_asks_for_the_config_path_until_it_exists(
     monkeypatch: pytest.MonkeyPatch, reader: MagicMock, tool: Path, config: Path
 ) -> None:
@@ -47,6 +61,18 @@ def test_asks_for_the_config_path_until_it_exists(
     DeployToolStore(tool).load()
 
     reader.assert_called_once_with(tool, config)
+
+
+def test_prompted_relative_config_is_resolved_against_the_current_folder(
+    monkeypatch: pytest.MonkeyPatch, reader: MagicMock, tool: Path, config: Path
+) -> None:
+    monkeypatch.chdir(config.parent)
+    answers = iter(["missing.php", f'  "{config.name}" '])
+    monkeypatch.setattr("ftp_sync.menu.ask_text", lambda _prompt: next(answers))
+
+    DeployToolStore(tool).load()
+
+    reader.assert_called_once_with(tool, config.resolve())
 
 
 def test_available_only_with_export_script(tmp_path: Path, tool: Path) -> None:

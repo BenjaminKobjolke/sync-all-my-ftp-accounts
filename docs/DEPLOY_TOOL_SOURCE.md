@@ -36,10 +36,15 @@ start.bat
 :: Deploy config file: "D:\wamp64\www\animate-web-interface\deploy\config_animate-web.php"
 
 start.bat --source deploytool --deploy-config D:\path\to\deploy\config_site.php
+start.bat --source deploytool --deploy-config ..\my-project\deploy\config_site.php
 ```
 
 The prompt accepts the surrounding quotes from Explorer's "Copy as path" and asks again
 while the file does not exist.
+
+The option and the prompt both accept a relative path. It is based on the current folder of the
+sync process, not on the deploy tool's folder. `start.bat` switches to the folder of this
+project first, so with it the path starts there, wherever you call it from.
 
 ## Imported accounts
 
@@ -93,12 +98,13 @@ SFTP configs with a `keyFile` and an empty password get the usual password promp
 ## Tests
 
 - `tests/unit/test_deploy_tool_store.py` — call of the library reader, path prompt with quotes
-  and retry, availability, source-only contract.
+  and retry, relative paths (option and prompt), availability, source-only contract.
 - `tests/test_deploy_tool.py` in `python-ftp-account-readers` — mapping, ports, missing JSON /
   failed exit, unknown `transferType`, availability.
 - `tests/unit/test_deploy_tool_config.py` — `deploy_tool_path` missing / valid / invalid.
-- `tests/integration/test_deploy_tool_export.py` — real deploy tool on a temp config; runs only
-  with `FTP_SYNC_TEST_DEPLOY_TOOL` set to the deploy-tool folder.
+- `tests/integration/test_deploy_tool_export.py` — real deploy tool on a temp config, given as
+  an absolute and a relative path; runs only with `FTP_SYNC_TEST_DEPLOY_TOOL` set to the
+  deploy-tool folder.
 
 ## Not supported
 

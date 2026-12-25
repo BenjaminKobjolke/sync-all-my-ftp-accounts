@@ -26,7 +26,8 @@ class DeployToolStore:
     def load(self) -> list[FtpAccount]:
         assert self._tool_path is not None  # SyncRunner only loads available stores
         config = self._config_path or _ask_config_path()
-        return read_deploy_tool(self._tool_path, config)
+        # The export runs inside the deploy tool's folder, where a relative path would not be found.
+        return read_deploy_tool(self._tool_path, config.resolve())
 
     def add(self, account: FtpAccount) -> None:
         raise NotImplementedError(f"{self.kind.label} is a source only")

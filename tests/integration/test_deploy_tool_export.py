@@ -29,11 +29,16 @@ pytestmark = pytest.mark.skipif(
 )
 
 
-def test_reads_config_through_the_deploy_tool(tmp_path: Path) -> None:
+@pytest.mark.parametrize("relative", [False, True], ids=["absolute", "relative"])
+def test_reads_config_through_the_deploy_tool(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, relative: bool
+) -> None:
     config = tmp_path / "config_my-project.php"
     config.write_text(CONFIG, encoding="utf-8")
+    tool = TOOL.resolve()  # before chdir: the variable may hold a relative path
+    monkeypatch.chdir(tmp_path)
 
-    web, vendor = DeployToolStore(TOOL, config).load()
+    web, vendor = DeployToolStore(tool, Path(config.name) if relative else config).load()
 
     assert (web.name, web.host, web.user, web.password) == ("Web", "ftp.example.com", "bob", "p@ss")
     assert (web.protocol, web.port, web.remote_dir, web.folder) == (
